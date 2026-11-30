@@ -191,6 +191,7 @@
       hp: document.getElementById('send-hp'), summary: document.getElementById('send-summary'),
       status: document.getElementById('send-status'), submit: document.getElementById('send-submit'), cancel: document.getElementById('send-cancel')
     };
+    if (!ENDPOINT) { el.submit.disabled = true; setStatus('warn', 'Sending is not connected yet — please use Print / Save as PDF and email the file instead.'); }
     ['send-card', 'send-form', 'send-cdd'].forEach(id => { const b = document.getElementById(id); if (b) b.addEventListener('click', ev => { ev.preventDefault(); open(); }); });
     el.cancel.addEventListener('click', close);
     overlay.addEventListener('click', ev => { if (ev.target === overlay) close(); });
