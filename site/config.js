@@ -1,11 +1,10 @@
 // SCS incorporation form — runtime configuration (loaded by index.html).
-// provider 'formsubmit' (default): no deployment. The completed form (generated PDF + the fields) is emailed to
-//   `formsubmit` via formsubmit.co. The receiver activates the address once by clicking the link in FormSubmit's
-//   activation email (sent on the first submission); after that every submission lands in the inbox.
-// provider 'apps-script': private route through your own Google account — deploy apps-script/Code.gs (SETUP.md),
-//   set `endpoint` to the Web app URL and provider: 'apps-script'.
+// Chosen route: Google Apps Script (your own Google account, free, attaches the generated PDF).
+// 1. Deploy apps-script/Code.gs once (SETUP.md, ~2 minutes) and paste the Web app URL below.
+// Until `endpoint` is set, the Send button says "not connected yet".
+// Alternatives (measured 30 Nov 2026): provider 'formsubmit' + formsubmit: '<address>' — no setup, but 40–95 s per
+// send; provider 'web3forms' + web3forms: '<access key>' — fast, but attachments need their paid plan.
 window.SCS_FORM = {
-  provider: 'formsubmit',
-  formsubmit: 'blueyanx_bubble@hotmail.com',
+  provider: 'apps-script',
   endpoint: ''
 };

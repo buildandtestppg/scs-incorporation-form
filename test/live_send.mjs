@@ -3,6 +3,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 const URL_ = process.argv[2] || 'https://buildandtestppg.github.io/scs-incorporation-form/';
+const SENDER = process.argv[3] || 'test@example.invalid';
 const HERE = path.dirname(new URL(import.meta.url).pathname);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const targets = await (await fetch('http://127.0.0.1:9333/json')).json();
@@ -26,7 +27,7 @@ await evaluate(`(() => {
   window.fetch = (...a) => orig(...a).then(async r => { try { window.__resp.push({ url: String(a[0]), status: r.status, body: (await r.clone().text()).slice(0, 300) }); } catch (e) {} return r; });
   const set = (id, v) => { const e = document.getElementById(id); e.value = v; e.dispatchEvent(new Event('input', {bubbles:true})); };
   set('f85-0', 'SCS Form Test Pte. Ltd.'); set('f87', 'Private Limited Company'); set('f91', 'test@example.com');
-  SCS.open(); document.getElementById('send-name').value = 'Hermes test'; document.getElementById('send-email').value = 'mojo.openclaw.test@gmail.com';
+  SCS.open(); document.getElementById('send-name').value = 'Hermes test'; document.getElementById('send-email').value = ${JSON.stringify(SENDER)};
   document.getElementById('send-message').value = 'Test submission from the automated check — please activate the address via the link in the FormSubmit email.';
   return document.getElementById('send-summary').textContent;
 })()`).then(s => console.log('summary:', s));

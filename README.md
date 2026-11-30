@@ -13,5 +13,5 @@ with the fields as a table and any optional supporting documents the client atta
 - `apps-script/Code.gs` — *optional* private route through your own Google account (see `SETUP.md`).
 - `test/` — `mock_endpoint.py` (local stand-in for the email back-end), `e2e_cdp.mjs` (headless-Chrome end-to-end test), `render_pdf.py`, `test_code_gs.js`.
 
-Data path (default): client browser → formsubmit.co → SCS inbox. No deployment, no account; the receiver clicks one
-activation link on the first submission. FormSubmit stores submissions for 30 days.
+Data path: client browser → your Google account (Google Apps Script, see `SETUP.md`) → SCS inbox. No third-party form
+service. (Alternative no-deploy transports — FormSubmit, Web3Forms — are built in but measured worse; see SETUP.md.)
