@@ -5,3 +5,4 @@ test/upload_*
 test/*.png
 test/snapshot_sample.html
 .DS_Store
+test/mock.log
