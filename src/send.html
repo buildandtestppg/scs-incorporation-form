@@ -1,0 +1,25 @@
+<div id="send-overlay" hidden>
+  <div class="send-dialog" role="dialog" aria-modal="true" aria-labelledby="send-title">
+    <h2 id="send-title">Send the completed form to SCS Global Professionals</h2>
+    <p class="send-intro">Your entries, a copy of the completed form and any attached files are emailed to SCS. Please also keep your own copy with <em>Print / Save as PDF</em>.</p>
+    <label class="send-field">Your name
+      <input id="send-name" autocomplete="name" placeholder="e.g. Taro Tanaka">
+    </label>
+    <label class="send-field">Your email <span>(SCS replies to this address)</span>
+      <input id="send-email" type="email" autocomplete="email" placeholder="you@company.com" required>
+    </label>
+    <label class="send-field">Message (optional)
+      <textarea id="send-message" rows="2" placeholder="Anything SCS should know about this submission"></textarea>
+    </label>
+    <label class="send-field">Attach files (optional) <span>— e.g. the saved PDF, passport copies, corporate registry extracts; 15 MB in total</span>
+      <input id="send-files" type="file" multiple>
+    </label>
+    <input id="send-hp" tabindex="-1" autocomplete="off" aria-hidden="true">
+    <p class="send-summary" id="send-summary"></p>
+    <p class="send-status" id="send-status" role="status" aria-live="polite"></p>
+    <div class="send-actions">
+      <button type="button" id="send-cancel">Cancel</button>
+      <button type="button" id="send-submit">Send to SCS</button>
+    </div>
+  </div>
+</div>

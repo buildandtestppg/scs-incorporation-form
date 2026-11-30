@@ -1,0 +1,4 @@
+test/last_payload.json
+test/*.png
+test/snapshot_sample.html
+.DS_Store

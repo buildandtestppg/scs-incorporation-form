@@ -1,0 +1,28 @@
+/* Send-to-SCS module — inlined into index.html so the submitted snapshot keeps it */
+.send-btn{margin-left:.6rem;background:#1d655e}
+.send-btn[disabled]{opacity:.55;cursor:not-allowed}
+.section-menu a.send-card{grid-column:1/-1;min-height:4rem;border-top-color:#d7a94b;background:#fff8e8}
+.section-menu a.send-card span{background:#fbefd2;color:#8a6d3b}
+.send-note{margin:1rem 0 0;color:#354f60;font-size:.95rem}
+#send-overlay{position:fixed;inset:0;background:#102d42b3;z-index:50;display:flex;align-items:flex-start;justify-content:center;padding:2rem 1rem;overflow:auto}
+#send-overlay[hidden]{display:none}
+.send-dialog{background:#fff;max-width:34rem;width:100%;border-radius:12px;padding:1.4rem;box-shadow:0 20px 60px #0006}
+.send-dialog h2{margin:0 0 .5rem;font-size:1.2rem;background:none;padding:0;color:#173b4c}
+.send-intro{margin:0 0 1rem;color:#354f60}
+.send-field{display:block;font-weight:600;margin-bottom:.85rem}
+.send-field span{font-weight:400;color:#5a6f7a}
+.send-field input,.send-field textarea{display:block;width:100%;margin-top:.35rem;padding:.55rem .7rem;border:1px solid #8197a2;border-radius:5px;font:inherit;background:#fbfdfe}
+.send-field input[type=file]{padding:.4rem}
+.send-summary{font-size:.92rem;color:#195a52;background:#edf7f5;border-left:4px solid #28776e;padding:.55rem .8rem;border-radius:6px}
+.send-status{min-height:1.4rem;margin:.5rem 0 0;font-weight:600}
+.send-status.ok{color:#1d655e}
+.send-status.err{color:#8b3030}
+.send-status.warn{color:#8a6d3b}
+.send-actions{display:flex;gap:.6rem;justify-content:flex-end;margin-top:1rem}
+.send-actions button{margin:0}
+.send-actions #send-cancel{background:#fff;color:#173b4c;border:1px solid #8197a2}
+#send-hp{position:absolute;left:-9999px;top:-9999px}
+/* submitted copy (snapshot) */
+.snapshot-banner{background:#fff6dc;border-bottom:3px solid #d7a94b;color:#5a4410;padding:.9rem max(1.25rem,calc((100% - 56rem)/2));font-weight:600}
+body.scs-snapshot .send-btn,body.scs-snapshot .send-card,body.scs-snapshot .send-note{display:none!important}
+@media print{#send-overlay{display:none!important}}
