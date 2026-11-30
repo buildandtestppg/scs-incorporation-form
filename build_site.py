@@ -7,6 +7,7 @@ HERE = pathlib.Path(__file__).resolve().parent
 SRC = HERE.parent / "incorporation-form-pdf" / "source_v6.html"
 SITE = HERE / "site"
 css = (HERE / "src" / "send.css").read_text(encoding="utf-8")
+pdfjs = (HERE / "src" / "pdf.js").read_text(encoding="utf-8")
 js = (HERE / "src" / "send.js").read_text(encoding="utf-8")
 dialog = (HERE / "src" / "send.html").read_text(encoding="utf-8")
 html = SRC.read_text(encoding="utf-8")
@@ -37,7 +38,7 @@ once('<button type="button" id="print">',
 once('<button type="button" id="print-cdd">Print / Save CDD arrangement as PDF</button>',
      '<button type="button" id="print-cdd">Print / Save CDD arrangement as PDF</button>\n'
      '<button type="button" id="send-cdd" class="send-btn">&#9993; Send the completed form to SCS</button>')
-once("</body>", f"{dialog}\n<script src=\"config.js\"></script>\n<script>\n{js}</script>\n</body>")
+once("</body>", f"{dialog}\n<script src=\"config.js\"></script>\n<script>\n{pdfjs}\n</script>\n<script>\n{js}</script>\n</body>")
 
 SITE.mkdir(exist_ok=True)
 (SITE / "index.html").write_text(html, encoding="utf-8")

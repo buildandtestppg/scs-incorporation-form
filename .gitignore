@@ -1,4 +1,7 @@
 test/last_payload.json
+test/last_formsubmit.json
+test/generated.pdf
+test/upload_*
 test/*.png
 test/snapshot_sample.html
 .DS_Store

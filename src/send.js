@@ -1,11 +1,17 @@
-/* SCS Incorporation Information Request — "Send the completed form" module (v1).
- * Posts the completed form (JSON + a standalone HTML snapshot + optional files) to a Google Apps Script
- * web app (window.SCS_FORM.endpoint in config.js), then polls the script for a delivery receipt (JSONP). */
+/* SCS Incorporation Information Request — "Send the completed form" module (v2).
+ * On Send: collects every filled field, builds a PDF of the completed form (src/pdf.js), and emails it to SCS via
+ *   provider 'formsubmit'  → FormSubmit AJAX endpoint (no deployment; receiver activates once by clicking a link), or
+ *   provider 'apps-script' → a Google Apps Script web app (window.SCS_FORM.endpoint, see SETUP.md) with receipt polling.
+ * Configuration lives in config.js (window.SCS_FORM). */
 (function () {
   'use strict';
   const cfg = window.SCS_FORM || {};
-  const ENDPOINT = String(cfg.endpoint || '').trim();
-  const MAX_FILE_BYTES = 15 * 1024 * 1024;
+  const PROVIDER = cfg.provider || (cfg.formsubmit ? 'formsubmit' : (cfg.endpoint ? 'apps-script' : ''));
+  const FORMSUBMIT = String(cfg.formsubmit || '').trim();
+  const ENDPOINT = PROVIDER === 'formsubmit'
+    ? (/^https?:\/\//i.test(FORMSUBMIT) ? FORMSUBMIT : (FORMSUBMIT ? 'https://formsubmit.co/ajax/' + encodeURIComponent(FORMSUBMIT) : ''))
+    : String(cfg.endpoint || '').trim();
+  const MAX_FILE_BYTES = 9 * 1024 * 1024;                      // FormSubmit's total attachment limit is 10 MB
   const SKIP_HIDDEN = '#individual-shareholder-fields[hidden], #corporate-shareholder-fields[hidden], [data-controller-fields][hidden], #send-overlay';
   const $$ = (sel, root) => Array.prototype.slice.call((root || document).querySelectorAll(sel));
   const clean = s => String(s == null ? '' : s).replace(/\s+/g, ' ').trim();
@@ -21,7 +27,10 @@
     const l = c.labels && c.labels[0];
     let t = l ? lines(l.textContent).join(' / ') : clean(c.getAttribute('aria-label') || c.name || c.id);
     const box = c.closest('.field'), head = box && box.firstElementChild;     // e.g. "Proposed Name of Entity" above the 1st/2nd/3rd choice inputs
-    if (head && head.tagName === 'DIV' && !/^select$/i.test(c.tagName)) t = lines(head.textContent).join(' / ') + ' — ' + t;
+    if (head && head.tagName === 'DIV' && !/^select$/i.test(c.tagName)) {
+      const heading = head.innerHTML.replace(/<br\s*\/?>/gi, '\n').replace(/<[^>]+>/g, '');
+      t = lines(heading).join(' / ') + ' — ' + t;
+    }
     return t;
   }
   function sectionOf(c) {
@@ -77,30 +86,6 @@
     }
     return fallback;
   }
-
-  // ---------------------------------------------------------------- standalone HTML copy of the completed form
-  function buildSnapshot(sender) {
-    const root = document.documentElement.cloneNode(true);
-    const overlay = root.querySelector('#send-overlay'); if (overlay) overlay.remove();
-    const src = $$('input, select, textarea').filter(c => !c.closest('#send-overlay'));
-    const dst = $$('input, select, textarea', root);
-    src.forEach((c, i) => {
-      const d = dst[i]; if (!d) return;
-      if (d.tagName === 'TEXTAREA') d.textContent = c.value;
-      else if (d.tagName === 'SELECT') Array.prototype.forEach.call(d.options, (op, j) => {
-        if (c.options[j] && c.options[j].selected) op.setAttribute('selected', ''); else op.removeAttribute('selected');
-      });
-      else if (d.type !== 'file' && d.type !== 'checkbox' && d.type !== 'radio') d.setAttribute('value', c.value);
-    });
-    $$('.print-value', root).forEach(n => n.remove());
-    const body = root.querySelector('body'); body.classList.add('scs-snapshot');
-    const banner = root.ownerDocument.createElement('div');
-    banner.className = 'snapshot-banner';
-    banner.textContent = 'Submitted copy — sent by ' + sender.name + ' <' + sender.email + '> on ' + new Date().toLocaleString() +
-      '. Open “1) Questionnaire” to view the entries; Print / Save as PDF keeps a PDF copy.';
-    body.insertBefore(banner, body.firstChild);
-    return '<!doctype html>\n' + root.outerHTML;
-  }
   function readFile(f) {
     return new Promise((resolve, reject) => {
       const r = new FileReader();
@@ -109,19 +94,52 @@
       r.readAsDataURL(f);
     });
   }
-  async function buildPayload(sender, files, hp) {
+  function blobToDataUrl(b) { return new Promise(res => { const r = new FileReader(); r.onload = () => res(r.result); r.readAsDataURL(b); }); }
+  function buildPayload(sender, files, hp) {
     const { sections, cdd } = collect();
     const id = (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : String(Date.now()) + Math.random().toString(16).slice(2);
     return {
-      v: 1, id, sentAt: new Date().toISOString(),
+      v: 2, id, sentAt: new Date().toISOString(),
       sender: { name: sender.name, email: sender.email, message: sender.message },
       form: 'Incorporation Information Request — Corporate shareholder',
-      company: companyFrom(sections), sections, cdd,
-      snapshotHtml: buildSnapshot(sender), files: files || [], hp: hp || ''
+      company: companyFrom(sections), sections, cdd, files: files || [], hp: hp || ''
     };
   }
+  const safeFile = s => String(s || 'form').replace(/[\\/:*?"<>|\u0000-\u001f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 60) || 'form';
+  const subjectOf = p => 'Incorporation Information Request — ' + (p.company || 'Completed form') + (p.sender.name ? ' — ' + p.sender.name : '');
 
-  // ---------------------------------------------------------------- transport: no-cors POST, then JSONP receipt polling
+  // ---------------------------------------------------------------- provider: FormSubmit (AJAX, JSON reply, PDF + files attached)
+  function dataUrlToBytes(dataUrl) {
+    const i = dataUrl.indexOf(','), b64 = i >= 0 ? dataUrl.slice(i + 1) : dataUrl, bin = atob(b64), out = new Uint8Array(bin.length);
+    for (let j = 0; j < bin.length; j++) out[j] = bin.charCodeAt(j);
+    return out;
+  }
+  async function sendFormSubmit(payload, pdfBlob, progress) {
+    const fd = new FormData();
+    fd.append('_subject', subjectOf(payload)); fd.append('_template', 'table'); fd.append('_captcha', 'false');
+    fd.append('_replyto', 'email'); fd.append('_honey', payload.hp || '');
+    fd.append('email', payload.sender.email);
+    fd.append('Submitted by', (payload.sender.name || '') + ' <' + payload.sender.email + '>');
+    fd.append('Submitted at', new Date(payload.sentAt).toLocaleString());
+    fd.append('Reference', payload.id.slice(0, 8) + '  ·  The completed form is attached as a PDF.');
+    if (payload.sender.message) fd.append('Message', payload.sender.message);
+    payload.sections.forEach(sec => {
+      const prefix = '[' + sec.title.replace(/^【|】$/g, '') + (sec.group ? ' › ' + sec.group : '') + '] ';
+      sec.fields.forEach(f => { if (f.value) fd.append(prefix + f.label, f.value); });
+    });
+    payload.cdd.forEach((r, i) => fd.append('[CDD Arrangement] row ' + (i + 1), r.name + ' — ' + r.role + ' — ' + r.meeting + ' — ' + r.date));
+    fd.append('attachment', pdfBlob, safeFile(payload.company) + ' — completed form.pdf');
+    payload.files.forEach(f => fd.append('attachment', new File([dataUrlToBytes(f.dataUrl)], f.name, { type: f.type })));
+    progress('Sending…');
+    const res = await fetch(ENDPOINT, { method: 'POST', body: fd });
+    let json = null;
+    try { json = await res.json(); } catch (ignore) { /* non-JSON reply */ }
+    const ok = json && (json.success === true || /true|sent/i.test(String(json.success || '')));
+    if (!ok) throw new Error((json && json.message) || (res.ok ? 'The email service did not confirm delivery.' : 'The email service answered HTTP ' + res.status + '.'));
+    return { provider: 'formsubmit' };
+  }
+
+  // ---------------------------------------------------------------- provider: Google Apps Script (no-cors POST, JSONP receipt polling)
   function status(id) {
     return new Promise(resolve => {
       const cb = '__scsStatus' + Date.now();
@@ -135,12 +153,10 @@
       setTimeout(() => finish(null), 12000);
     });
   }
-  async function send(payload) {
-    await fetch(ENDPOINT, {
-      method: 'POST', mode: 'no-cors',
-      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-      body: JSON.stringify(payload)
-    });
+  async function sendAppsScript(payload, pdfBlob, progress) {
+    const body = Object.assign({}, payload, { pdf: await blobToDataUrl(pdfBlob) });
+    await fetch(ENDPOINT, { method: 'POST', mode: 'no-cors', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(body) });
+    progress('Sending…');
     const t0 = Date.now();
     while (Date.now() - t0 < 45000) {
       const st = await status(payload.id);
@@ -158,25 +174,25 @@
     const n = sections.reduce((a, s) => a + s.fields.filter(f => f.changed).length, 0);
     if (!n && !cdd.length) return 'Nothing has been filled in yet — the form will be sent as is.';
     return n + ' completed item' + (n === 1 ? '' : 's') + ' in ' + sections.length + ' section group' + (sections.length === 1 ? '' : 's') +
-      (cdd.length ? ', ' + cdd.length + ' CDD arrangement row' + (cdd.length === 1 ? '' : 's') : '');
+      (cdd.length ? ', ' + cdd.length + ' CDD arrangement row' + (cdd.length === 1 ? '' : 's') : '') + '  ·  a PDF is created automatically.';
   }
-  function open() { overlay.hidden = false; el.summary.textContent = summary(); if (!ENDPOINT) setStatus('warn', 'Sending is not connected yet — please use Print / Save as PDF and email the file instead.'); el.name.focus(); }
+  function open() { overlay.hidden = false; el.summary.textContent = summary(); el.name.focus(); }
   function close() { overlay.hidden = true; }
   async function submit() {
     if (!ENDPOINT || el.submit.disabled) return;
     const email = clean(el.email.value);
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) { setStatus('err', 'Please enter a valid email address — we reply to it.'); el.email.focus(); return; }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) { setStatus('err', 'Please enter a valid email address — SCS replies to it.'); el.email.focus(); return; }
     const files = Array.prototype.slice.call(el.files.files || []);
     const total = files.reduce((a, f) => a + f.size, 0);
-    if (total > MAX_FILE_BYTES) { setStatus('err', 'Attachments total ' + (total / 1048576).toFixed(1) + ' MB — please keep them under 15 MB.'); return; }
+    if (total > MAX_FILE_BYTES) { setStatus('err', 'Attachments total ' + (total / 1048576).toFixed(1) + ' MB — please keep them under 9 MB.'); return; }
     el.submit.disabled = true; setStatus('', 'Reading files…');
     try {
       const data = [];
       for (const f of files) data.push(await readFile(f));
-      const payload = await buildPayload({ name: clean(el.name.value), email, message: el.message.value.trim() }, data, el.hp.value);
-      setStatus('', 'Sending…');
-      const res = await send(payload);
-      setStatus('ok', '✓ Sent — reference ' + payload.id.slice(0, 8) + '. SCS will confirm receipt at ' + email + '. You can close this window.');
+      const payload = buildPayload({ name: clean(el.name.value), email, message: el.message.value.trim() }, data, el.hp.value);
+      const pdfBlob = await window.SCS_PDF.build(payload, t => setStatus('', t));
+      const res = PROVIDER === 'formsubmit' ? await sendFormSubmit(payload, pdfBlob, t => setStatus('', t)) : await sendAppsScript(payload, pdfBlob, t => setStatus('', t));
+      setStatus('ok', '✓ Sent — reference ' + payload.id.slice(0, 8) + '. A PDF of the completed form was emailed to SCS; they will confirm receipt at ' + email + '. You can close this window.');
       el.files.value = '';
     } catch (err) {
       const msg = err && err.message;
@@ -198,6 +214,6 @@
     document.addEventListener('keydown', ev => { if (ev.key === 'Escape' && !overlay.hidden) close(); });
     el.submit.addEventListener('click', submit);
   }
-  window.SCS = { collect, buildPayload, buildSnapshot, open, configured: !!ENDPOINT, endpoint: ENDPOINT };
+  window.SCS = { collect, buildPayload, open, provider: PROVIDER, configured: !!ENDPOINT, endpoint: ENDPOINT };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
 })();

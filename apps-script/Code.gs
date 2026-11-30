@@ -93,7 +93,9 @@ function deliver_(p) {
     (p.files && p.files.length ? ' and ' + p.files.length + ' file(s) the client attached' : '') + '.</p>' + rows + '</div>';
 
   const attachments = [];
-  if (p.snapshotHtml) attachments.push(Utilities.newBlob(String(p.snapshotHtml), 'text/html', safeName_(company, 'form') + ' — completed form.html'));
+  const pdfB64 = String(p.pdf || '').split(',')[1] || '';
+  if (pdfB64) attachments.push(Utilities.newBlob(Utilities.base64Decode(pdfB64), 'application/pdf', safeName_(company, 'form') + ' — completed form.pdf'));
+  else if (p.snapshotHtml) attachments.push(Utilities.newBlob(String(p.snapshotHtml), 'text/html', safeName_(company, 'form') + ' — completed form.html'));
   let total = 0;
   (Array.isArray(p.files) ? p.files : []).forEach(f => {
     const fname = safeName_(String(f.name || '').split(/[\\/]/).pop(), 'file');
